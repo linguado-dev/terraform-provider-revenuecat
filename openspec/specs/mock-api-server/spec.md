@@ -97,11 +97,19 @@ pass while the provider omits or malforms its credential.
 
 ### Requirement: Mock can inject faults on demand
 The mock SHALL support being configured to fail a given number of requests with `429` before
-serving normally, so retry behavior can be exercised end to end.
+serving normally, so retry behavior can be exercised end to end. It SHALL also support reporting a
+stale package position in create and update responses while storing the requested one, so the
+provider's read-back after create can be exercised end to end.
 
 #### Scenario: Rate limit then success
 - **WHEN** the mock is configured to rate-limit the first request and a client makes two requests
 - **THEN** the first receives `429` with a `Retry-After` header and the second succeeds
+
+#### Scenario: Stale package positions on write
+- **WHEN** the mock is configured with stale package positions and a client creates or updates a
+  package with a position other than 1
+- **THEN** the create or update response reports position 1, and a later read of the package
+  returns the requested position
 
 #### Scenario: Fault injection is off by default
 - **WHEN** the mock is started with no fault configuration

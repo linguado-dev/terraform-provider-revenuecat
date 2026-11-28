@@ -125,6 +125,9 @@ type collectionSpec struct {
 	// render turns a stored object into its API representation.
 	render func(*object) map[string]any
 
+	// renderWrite renders create and update responses. Nil means render.
+	renderWrite func(*object) map[string]any
+
 	// create maps a create request body onto stored fields.
 	create func(body map[string]any) map[string]any
 
@@ -147,6 +150,13 @@ type collectionSpec struct {
 
 	// match optionally narrows which stored objects belong to this collection.
 	match func(*object) bool
+}
+
+func (spec collectionSpec) writeRenderer() func(*object) map[string]any {
+	if spec.renderWrite != nil {
+		return spec.renderWrite
+	}
+	return spec.render
 }
 
 // validationError is a 400 the mock returns instead of running create, for a
@@ -175,7 +185,7 @@ func (s *Server) routeCollection(w http.ResponseWriter, r *http.Request, spec co
 				}
 			}
 			created := s.store.create(spec.kind, spec.projectID, spec.create(body))
-			s.writeJSON(w, http.StatusCreated, spec.render(created))
+			s.writeJSON(w, http.StatusCreated, spec.writeRenderer()(created))
 		default:
 			s.writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", r.Method+" is not supported here")
 		}
@@ -212,7 +222,7 @@ func (s *Server) routeCollection(w http.ResponseWriter, r *http.Request, spec co
 				s.notFound(w, spec.kind)
 				return
 			}
-			s.writeJSON(w, http.StatusOK, spec.render(updated))
+			s.writeJSON(w, http.StatusOK, spec.writeRenderer()(updated))
 
 		case http.MethodDelete:
 			if !s.store.delete(spec.kind, spec.projectID, id) {
@@ -283,9 +293,12 @@ func (s *Server) routeOfferings(w http.ResponseWriter, r *http.Request, projectI
 				// 2. Mirror that here (always 1 on create, regardless of what was
 				// requested) so the provider's Create() is forced through the
 				// same follow-up-update self-heal it needs against the real API.
-				fields["position"] = float64(1)
+				if !s.options.StalePackagePositions {
+					fields["position"] = float64(1)
+				}
 				return fields
 			},
+			renderWrite:    s.packageWriteRenderer(),
 			update:         packageFields,
 			validateCreate: validatePackageCreate,
 			validateUpdate: validatePackageUpdate,
@@ -312,11 +325,25 @@ func (s *Server) routePackages(w http.ResponseWriter, r *http.Request, projectID
 		projectID:      projectID,
 		basePath:       "/v2/projects/" + projectID + "/packages",
 		render:         renderPackage,
+		renderWrite:    s.packageWriteRenderer(),
 		create:         packageFields,
 		update:         packageFields,
 		validateCreate: validatePackageCreate,
 		validateUpdate: validatePackageUpdate,
 	}, segments)
+}
+
+// packageWriteRenderer returns the stale renderer when StalePackagePositions
+// is set, and nil (plain renderPackage) otherwise.
+func (s *Server) packageWriteRenderer() func(*object) map[string]any {
+	if !s.options.StalePackagePositions {
+		return nil
+	}
+	return func(obj *object) map[string]any {
+		rendered := renderPackage(obj)
+		rendered["position"] = float64(1)
+		return rendered
+	}
 }
 
 // routeAttachments serves the attached-product listing and the attach and

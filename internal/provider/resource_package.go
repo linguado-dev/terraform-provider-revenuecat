@@ -2,6 +2,8 @@ package provider
 
 import (
 	"context"
+	"fmt"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -142,7 +144,28 @@ func (r *packageResource) Create(ctx context.Context, req resource.CreateRequest
 		}
 	}
 
+	// Both write responses can still carry a stale position when several
+	// packages in one offering are created in parallel, while a later read
+	// returns the requested one. State therefore comes from a read, retried
+	// briefly until it reports the planned position.
+	read, err := readPackagePosition(ctx, r.client, plan.ProjectID.ValueString(), pkg.ID, position)
+	if err != nil {
+		// The package exists; keep it in state so it is not orphaned.
+		resp.Diagnostics.Append(resp.State.Set(ctx, packageToModel(plan.ProjectID.ValueString(), plan.OfferingID.ValueString(), pkg))...)
+		resp.Diagnostics.AddError("Unable to read the RevenueCat package after create", err.Error())
+		return
+	}
+	pkg = read
+
 	resp.Diagnostics.Append(resp.State.Set(ctx, packageToModel(plan.ProjectID.ValueString(), plan.OfferingID.ValueString(), pkg))...)
+	if pkg.Position == nil || *pkg.Position != position {
+		resp.Diagnostics.AddError(
+			"RevenueCat package position does not match the configuration",
+			fmt.Sprintf("Package %s was created with position %d, but RevenueCat still reports %s after %d reads. "+
+				"Terraform marks the package tainted; the next apply replaces it.",
+				pkg.ID, position, int64OrNull(pkg.Position), len(packagePositionReadDelays)),
+		)
+	}
 }
 
 func (r *packageResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -212,6 +235,33 @@ func (r *packageResource) ImportState(ctx context.Context, req resource.ImportSt
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("project_id"), parts[0])...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("offering_id"), parts[1])...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), parts[2])...)
+}
+
+// packagePositionReadDelays are the waits before each read in
+// readPackagePosition: five reads within four seconds.
+var packagePositionReadDelays = []time.Duration{0, 250 * time.Millisecond, 500 * time.Millisecond, time.Second, 2 * time.Second}
+
+// readPackagePosition reads a package until it reports the given position or
+// the reads run out, and returns the last read either way.
+func readPackagePosition(ctx context.Context, client *revenuecat.Client, projectID, packageID string, position int64) (*revenuecat.Package, error) {
+	var pkg *revenuecat.Package
+	for _, delay := range packagePositionReadDelays {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(delay):
+		}
+
+		var err error
+		pkg, err = client.GetPackage(ctx, projectID, packageID)
+		if err != nil {
+			return nil, err
+		}
+		if pkg.Position != nil && *pkg.Position == position {
+			return pkg, nil
+		}
+	}
+	return pkg, nil
 }
 
 func packageToModel(projectID, offeringID string, pkg *revenuecat.Package) packageModel {

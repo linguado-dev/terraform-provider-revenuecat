@@ -137,6 +137,21 @@ endpoint field for `lookup_key`; changing `display_name` or `position` SHALL upd
   how `revenuecat_offering` self-heals `is_current` after create
 - **AND** state reflects the requested position, not the create response's value
 
+#### Scenario: Write responses carry a stale position
+- **WHEN** a package is created and both the create response and the follow-up update response
+  report a position other than the one requested (observed when several packages in one offering
+  are created in parallel), while a later read reports the requested position
+- **THEN** the provider reads the package back after create, retrying the read with a short bounded
+  backoff (a few seconds in total) until it reports the requested position
+- **AND** state is set from that read
+
+#### Scenario: Position still differs after the read retries
+- **WHEN** the read-back still reports a position other than the one requested once the retries
+  run out
+- **THEN** the provider sets state from the last read and returns an error diagnostic naming the
+  requested and reported positions, so Terraform marks the package tainted rather than recording
+  a mismatched state silently
+
 #### Scenario: Package moved to a different offering
 - **WHEN** `offering_id` changes
 - **THEN** the plan replaces the package

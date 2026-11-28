@@ -463,6 +463,30 @@ func TestFaultInjectionIsOffByDefault(t *testing.T) {
 	}
 }
 
+func TestStalePackagePositionsInjection(t *testing.T) {
+	h := newHarness(t, Options{StalePackagePositions: true})
+	project := h.seedProject()
+	_, offering := h.do("POST", "/v2/projects/"+project+"/offerings", map[string]any{"lookup_key": "default"})
+
+	_, created := h.do("POST", "/v2/projects/"+project+"/offerings/"+offering["id"].(string)+"/packages",
+		map[string]any{"lookup_key": "monthly", "display_name": "Monthly", "position": 2})
+	if created["position"] != float64(1) {
+		t.Errorf("create response position = %v, want the stale 1", created["position"])
+	}
+	packagePath := "/v2/projects/" + project + "/packages/" + created["id"].(string)
+	if _, read := h.do("GET", packagePath, nil); read["position"] != float64(2) {
+		t.Errorf("read position after create = %v, want the requested 2", read["position"])
+	}
+
+	_, updated := h.do("POST", packagePath, map[string]any{"display_name": "Monthly", "position": 3})
+	if updated["position"] != float64(1) {
+		t.Errorf("update response position = %v, want the stale 1", updated["position"])
+	}
+	if _, read := h.do("GET", packagePath, nil); read["position"] != float64(3) {
+		t.Errorf("read position after update = %v, want the requested 3", read["position"])
+	}
+}
+
 func TestSeededProjectIsReadable(t *testing.T) {
 	h := newHarness(t, Options{SeedProjectID: "projseeded", SeedProjectName: "Seeded"})
 

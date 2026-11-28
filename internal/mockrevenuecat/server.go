@@ -25,6 +25,12 @@ type Options struct {
 	// before serving normally. Zero disables fault injection.
 	RateLimitRequests int
 
+	// StalePackagePositions makes package create and update responses report
+	// position 1 while the requested position is stored, so only a later GET
+	// returns it. The real API does this when several packages in one
+	// offering are written at once.
+	StalePackagePositions bool
+
 	// SeedProjectID, when set, pre-creates a project with that exact
 	// identifier so a container-based run has a known project to target.
 	SeedProjectID string

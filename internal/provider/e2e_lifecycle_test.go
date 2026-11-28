@@ -9,6 +9,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 
+	"github.com/nmehlei/terraform-provider-revenuecat/internal/mockrevenuecat"
 	"github.com/nmehlei/terraform-provider-revenuecat/internal/revenuecat"
 )
 
@@ -416,6 +417,59 @@ resource "revenuecat_package" "annual" {
 			ConfigPlanChecks: expectEmptyPlan(),
 			Check: resource.ComposeAggregateTestCheckFunc(
 				resource.TestCheckResourceAttr("revenuecat_package.annual", "position", "2"),
+			),
+		},
+	)
+
+	env.checkNoObjectsRemain(t, "package", "offering")
+}
+
+// TestE2EPackagePositionReadBackAfterStaleWrite guards against create and
+// update responses both carrying a stale position, as the real API does when
+// several packages in one offering are created in parallel, while a later GET
+// returns the requested one. State must come from that read, not from either
+// write response.
+func TestE2EPackagePositionReadBackAfterStaleWrite(t *testing.T) {
+	requireTerraform(t)
+	env := newE2EEnvWithOptions(t, mockrevenuecat.Options{StalePackagePositions: true})
+
+	env.steps(t,
+		resource.TestStep{
+			Config: fmt.Sprintf(`
+resource "revenuecat_offering" "default" {
+  project_id = %[1]q
+  lookup_key = "default"
+}
+
+resource "revenuecat_package" "monthly" {
+  project_id   = %[1]q
+  offering_id  = revenuecat_offering.default.id
+  lookup_key   = "$rc_monthly"
+  display_name = "Monthly"
+  position     = 1
+}
+
+resource "revenuecat_package" "annual" {
+  project_id   = %[1]q
+  offering_id  = revenuecat_offering.default.id
+  lookup_key   = "$rc_annual"
+  display_name = "Annual"
+  position     = 2
+}
+
+resource "revenuecat_package" "lifetime" {
+  project_id   = %[1]q
+  offering_id  = revenuecat_offering.default.id
+  lookup_key   = "$rc_lifetime"
+  display_name = "Lifetime"
+  position     = 3
+}
+`, env.projectID),
+			ConfigPlanChecks: expectEmptyPlan(),
+			Check: resource.ComposeAggregateTestCheckFunc(
+				resource.TestCheckResourceAttr("revenuecat_package.monthly", "position", "1"),
+				resource.TestCheckResourceAttr("revenuecat_package.annual", "position", "2"),
+				resource.TestCheckResourceAttr("revenuecat_package.lifetime", "position", "3"),
 			),
 		},
 	)
