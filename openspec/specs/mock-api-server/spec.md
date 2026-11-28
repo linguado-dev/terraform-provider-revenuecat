@@ -33,6 +33,12 @@ identifier immediately afterwards.
 - **WHEN** a client reads an identifier that was never created
 - **THEN** the mock responds `404` with a structured error body
 
+#### Scenario: Product fields the API does not return
+- **WHEN** a client creates a product with a `title` and `subscription: {duration}`
+- **THEN** reading the product returns `subscription.duration` and no `title`, as the real product
+  object does
+- **AND** a `subscription` object without `duration` is rejected with `400`
+
 ### Requirement: Mock scopes objects to their parents
 The mock SHALL reject operations that address an object through the wrong parent, so a test cannot
 pass by accident when the provider sends a mismatched project or offering.

@@ -122,6 +122,29 @@ func TestCatalogOperationWireContract(t *testing.T) {
 			},
 		},
 		{
+			name:     "create test store product",
+			response: Product{ID: "prod1"},
+			call: func(ctx context.Context, c *Client) error {
+				_, err := c.CreateProduct(ctx, "proj1", CreateProductRequest{
+					StoreIdentifier: "premium_monthly",
+					AppID:           "app1",
+					Type:            ProductTypeSubscription,
+					Title:           ptr("Premium Monthly"),
+					Subscription:    &ProductSubscription{Duration: "P1M"},
+				})
+				return err
+			},
+			wantMethod: "POST",
+			wantPath:   "/v2/projects/proj1/products",
+			wantBody: map[string]any{
+				"store_identifier": "premium_monthly",
+				"app_id":           "app1",
+				"type":             "subscription",
+				"title":            "Premium Monthly",
+				"subscription":     map[string]any{"duration": "P1M"},
+			},
+		},
+		{
 			name: "delete product",
 			call: func(ctx context.Context, c *Client) error {
 				return c.DeleteProduct(ctx, "proj1", "prod1")
@@ -346,6 +369,7 @@ func TestModelsRoundTrip(t *testing.T) {
 		{"project", &Project{ID: "proj1", Name: "Acme", CreatedAt: 1700000000}},
 		{"app", &App{ID: "app1", Name: "iOS", Type: AppTypeAppStore, ProjectID: "proj1", CreatedAt: 1}},
 		{"product", &Product{ID: "prod1", StoreIdentifier: "com.example.m", Type: ProductTypeSubscription, DisplayName: "Monthly", AppID: "app1"}},
+		{"subscription product", &Product{ID: "prod1", Type: ProductTypeSubscription, Subscription: &ProductSubscription{Duration: "P1M"}}},
 		{"entitlement", &Entitlement{ID: "entl1", LookupKey: "pro", DisplayName: "Pro", ProjectID: "proj1"}},
 		{"offering", &Offering{ID: "ofrng1", LookupKey: "default", IsCurrent: true, Metadata: map[string]string{"k": "v"}}},
 		{"package", &Package{ID: "pkg1", LookupKey: "monthly", OfferingID: "ofrng1"}},

@@ -1,12 +1,15 @@
 package provider
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+
+	"github.com/nmehlei/terraform-provider-revenuecat/internal/revenuecat"
 )
 
 // expectEmptyPlan asserts that re-planning an applied configuration proposes
@@ -254,6 +257,75 @@ resource "revenuecat_product" "test" {
 	)
 
 	env.checkNoObjectsRemain(t, "product", "app")
+}
+
+func TestE2ETestStoreProducts(t *testing.T) {
+	requireTerraform(t)
+	env := newE2EEnv(t)
+
+	// RevenueCat provisions a project's Test Store app itself, so it is seeded
+	// here rather than managed by the configuration.
+	client, err := revenuecat.New("sk-e2e-test", env.baseURL)
+	if err != nil {
+		t.Fatalf("building a client: %v", err)
+	}
+	app, err := client.CreateApp(context.Background(), env.projectID, revenuecat.CreateAppRequest{
+		Name: "Test Store",
+		Type: "test_store",
+	})
+	if err != nil {
+		t.Fatalf("seeding the Test Store app: %v", err)
+	}
+
+	config := env.config(`
+resource "revenuecat_product" "monthly" {
+  project_id       = %[1]q
+  app_id           = %[2]q
+  store_identifier = "premium_monthly"
+  type             = "subscription"
+  display_name     = "Premium Monthly"
+  title            = "Premium Monthly"
+  duration         = "P1M"
+}
+
+resource "revenuecat_product" "lifetime" {
+  project_id       = %[1]q
+  app_id           = %[2]q
+  store_identifier = "premium_lifetime"
+  type             = "non_consumable"
+  title            = "Premium Lifetime"
+}
+`, env.projectID, app.ID)
+
+	env.steps(t,
+		resource.TestStep{
+			Config:           config,
+			ConfigPlanChecks: expectEmptyPlan(),
+			Check: resource.ComposeAggregateTestCheckFunc(
+				resource.TestCheckResourceAttr("revenuecat_product.monthly", "title", "Premium Monthly"),
+				resource.TestCheckResourceAttr("revenuecat_product.monthly", "duration", "P1M"),
+				resource.TestCheckResourceAttr("revenuecat_product.lifetime", "type", "non_consumable"),
+				resource.TestCheckNoResourceAttr("revenuecat_product.lifetime", "duration"),
+			),
+		},
+		// The API never returns a title, so an import cannot recover it.
+		resource.TestStep{
+			ResourceName:            "revenuecat_product.monthly",
+			ImportState:             true,
+			ImportStateVerify:       true,
+			ImportStateVerifyIgnore: []string{"title"},
+			ImportStateIdFunc:       importIDFunc("revenuecat_product.monthly", "project_id", "id"),
+		},
+		resource.TestStep{
+			ResourceName:            "revenuecat_product.lifetime",
+			ImportState:             true,
+			ImportStateVerify:       true,
+			ImportStateVerifyIgnore: []string{"title"},
+			ImportStateIdFunc:       importIDFunc("revenuecat_product.lifetime", "project_id", "id"),
+		},
+	)
+
+	env.checkNoObjectsRemain(t, "product")
 }
 
 func TestE2EPackageLifecycle(t *testing.T) {

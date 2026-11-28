@@ -131,16 +131,33 @@ func validateAppCreate(body map[string]any) *validationError {
 }
 
 func productFields(body map[string]any) map[string]any {
-	return copyFields(body, "store_identifier", "app_id", "type", "display_name")
+	return copyFields(body, "store_identifier", "app_id", "type", "display_name", "title", "subscription")
 }
 
+// renderProduct leaves out the stored title: the real product object has no
+// such field, so a provider that relied on reading it back would fail here.
 func renderProduct(obj *object) map[string]any {
-	return withFields(base(obj, "product"), obj, map[string]any{
+	rendered := withFields(base(obj, "product"), obj, map[string]any{
 		"store_identifier": "",
 		"app_id":           "",
 		"type":             "",
 		"display_name":     "",
 	})
+	rendered["subscription"] = obj.Fields["subscription"]
+	return rendered
+}
+
+// validateProductCreate mirrors the real API requiring a duration inside any
+// subscription object sent on create.
+func validateProductCreate(body map[string]any) *validationError {
+	subscription, ok := body["subscription"].(map[string]any)
+	if !ok {
+		return nil
+	}
+	if _, ok := subscription["duration"]; !ok {
+		return &validationError{code: "parameter_error", message: "'duration' is a required property"}
+	}
+	return nil
 }
 
 func entitlementFields(body map[string]any) map[string]any {

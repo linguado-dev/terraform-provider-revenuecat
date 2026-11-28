@@ -42,6 +42,21 @@ resource "revenuecat_product" "monthly_android" {
 }
 ```
 
+A Test Store product exists only in RevenueCat, so it carries what a store would otherwise provide:
+a `title`, and for a subscription its `duration`.
+
+```terraform
+resource "revenuecat_product" "premium_monthly" {
+  project_id       = data.revenuecat_project.main.id
+  app_id           = var.test_store_app_id
+  store_identifier = "premium_monthly"
+  type             = "subscription"
+  display_name     = "Premium Monthly"
+  title            = "Premium Monthly"
+  duration         = "P1M"
+}
+```
+
 ## Schema
 
 ### Required
@@ -51,11 +66,18 @@ resource "revenuecat_product" "monthly_android" {
 - `store_identifier` (String) Product identifier in the underlying store, for example the App Store
   product ID. For a Play Store subscription this is not the bare subscription ID — see the warning
   above. Changing this forces a new product.
-- `type` (String) Type of the product. One of `subscription`, `one_time`. Changing this forces a new product.
+- `type` (String) Type of the product. One of `subscription`, `one_time`, `consumable`, `non_consumable`,
+  `non_renewing_subscription`. Changing this forces a new product.
 
 ### Optional
 
 - `display_name` (String) Human-readable name of the product, shown in the RevenueCat dashboard.
+- `title` (String) Title of the product shown to customers, 1 to 1500 characters. Required by
+  RevenueCat for Test Store products. The API never returns it, so it is not read back and is null
+  after import. Changing this forces a new product.
+- `duration` (String) Billing period of a subscription product, as an ISO 8601 duration. One of
+  `P1W`, `P1M`, `P2M`, `P3M`, `P6M`, `P1Y`. RevenueCat only accepts it on create for Test Store
+  products; for other stores it is read from the store's product. Changing this forces a new product.
 
 ### Read-Only
 
@@ -69,3 +91,5 @@ Products are imported with a `<project_id>:<product_id>` identifier:
 ```shell
 terraform import revenuecat_product.monthly_ios proj1abc:prod1xyz
 ```
+
+An imported product's `title` is null, because the API does not return it.

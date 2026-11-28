@@ -38,15 +38,25 @@ var ImplementedAppTypes = []string{
 
 // Product type values RevenueCat recognizes.
 const (
-	ProductTypeSubscription = "subscription"
-	ProductTypeOneTime      = "one_time"
+	ProductTypeSubscription            = "subscription"
+	ProductTypeOneTime                 = "one_time"
+	ProductTypeConsumable              = "consumable"
+	ProductTypeNonConsumable           = "non_consumable"
+	ProductTypeNonRenewingSubscription = "non_renewing_subscription"
 )
 
 // ProductTypes lists every accepted value of a product's type attribute.
 var ProductTypes = []string{
 	ProductTypeSubscription,
 	ProductTypeOneTime,
+	ProductTypeConsumable,
+	ProductTypeNonConsumable,
+	ProductTypeNonRenewingSubscription,
 }
+
+// ProductDurations lists every accepted value of a subscription product's
+// duration. The API only accepts one on create for Test Store products.
+var ProductDurations = []string{"P1W", "P1M", "P2M", "P3M", "P6M", "P1Y"}
 
 // Project is a RevenueCat project.
 type Project struct {
@@ -141,14 +151,25 @@ type Product struct {
 	DisplayName     string `json:"display_name"`
 	AppID           string `json:"app_id"`
 	CreatedAt       int64  `json:"created_at"`
+
+	Subscription *ProductSubscription `json:"subscription,omitempty"`
 }
 
-// CreateProductRequest is the payload for creating a product.
+// ProductSubscription is the subscription-specific part of a product, both on
+// create and in the API's response.
+type ProductSubscription struct {
+	Duration string `json:"duration"`
+}
+
+// CreateProductRequest is the payload for creating a product. Title is
+// required for Test Store products; the API never returns it.
 type CreateProductRequest struct {
-	StoreIdentifier string  `json:"store_identifier"`
-	AppID           string  `json:"app_id"`
-	Type            string  `json:"type"`
-	DisplayName     *string `json:"display_name,omitempty"`
+	StoreIdentifier string               `json:"store_identifier"`
+	AppID           string               `json:"app_id"`
+	Type            string               `json:"type"`
+	DisplayName     *string              `json:"display_name,omitempty"`
+	Title           *string              `json:"title,omitempty"`
+	Subscription    *ProductSubscription `json:"subscription,omitempty"`
 }
 
 // Entitlement is an entitlement belonging to a project.

@@ -506,3 +506,45 @@ func TestProductsCannotBeUpdated(t *testing.T) {
 		t.Errorf("product update returned %d, want 405", status)
 	}
 }
+
+func TestProductsStoreSubscriptionButNotTitle(t *testing.T) {
+	h := newHarness(t, Options{})
+	project := h.seedProject()
+
+	_, app := h.do("POST", "/v2/projects/"+project+"/apps", map[string]any{"name": "Test Store", "type": "test_store"})
+	status, product := h.do("POST", "/v2/projects/"+project+"/products", map[string]any{
+		"store_identifier": "premium_monthly",
+		"app_id":           app["id"].(string),
+		"type":             "subscription",
+		"title":            "Premium Monthly",
+		"subscription":     map[string]any{"duration": "P1M"},
+	})
+	if status != http.StatusCreated {
+		t.Fatalf("create returned %d, want 201", status)
+	}
+
+	_, read := h.do("GET", "/v2/projects/"+project+"/products/"+product["id"].(string), nil)
+	subscription, _ := read["subscription"].(map[string]any)
+	if subscription["duration"] != "P1M" {
+		t.Errorf("subscription = %v, want a duration of P1M", read["subscription"])
+	}
+	// The real product object has no title field.
+	if _, ok := read["title"]; ok {
+		t.Errorf("product rendered a title (%v); the API never returns one", read["title"])
+	}
+}
+
+func TestProductSubscriptionRequiresADuration(t *testing.T) {
+	h := newHarness(t, Options{})
+	project := h.seedProject()
+
+	status, _ := h.do("POST", "/v2/projects/"+project+"/products", map[string]any{
+		"store_identifier": "premium_monthly",
+		"app_id":           "app1",
+		"type":             "subscription",
+		"subscription":     map[string]any{},
+	})
+	if status != http.StatusBadRequest {
+		t.Errorf("create without a duration returned %d, want 400", status)
+	}
+}

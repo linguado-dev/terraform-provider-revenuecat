@@ -184,7 +184,7 @@ func TestIdentityAttributesRequireReplace(t *testing.T) {
 
 	wantRequiresReplace := map[string][]string{
 		"revenuecat_app":                            {"project_id", "type", "package_name"},
-		"revenuecat_product":                        {"project_id", "app_id", "store_identifier", "type"},
+		"revenuecat_product":                        {"project_id", "app_id", "store_identifier", "type", "title", "duration"},
 		"revenuecat_entitlement":                    {"project_id", "lookup_key"},
 		"revenuecat_offering":                       {"project_id"},
 		"revenuecat_package":                        {"project_id", "offering_id", "lookup_key"},

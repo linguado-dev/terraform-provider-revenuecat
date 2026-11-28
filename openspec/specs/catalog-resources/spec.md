@@ -53,10 +53,12 @@ update in place.
 
 ### Requirement: Product resource manages a store product
 The `revenuecat_product` resource SHALL manage a product within a project. It SHALL require
-`project_id`, `app_id`, `store_identifier` and `type`, where `type` is `subscription` or
-`one_time`. It SHALL expose computed `id` and `created_at`, and SHALL accept an optional
-`display_name`. Because the API does not support changing a product's identity, changes to
-`project_id`, `app_id`, `store_identifier` or `type` SHALL force replacement.
+`project_id`, `app_id`, `store_identifier` and `type`, where `type` is `subscription`, `one_time`,
+`consumable`, `non_consumable` or `non_renewing_subscription`. It SHALL expose computed `id` and
+`created_at`, and SHALL accept an optional `display_name`, an optional `title` of 1 to 1500
+characters, and an optional, computed `duration` of `P1W`, `P1M`, `P2M`, `P3M`, `P6M` or `P1Y`.
+Because the API does not support changing a product's identity, changes to `project_id`, `app_id`,
+`store_identifier`, `type`, `title` or `duration` SHALL force replacement.
 
 #### Scenario: Product created
 - **WHEN** a product is created with the required attributes
@@ -67,8 +69,23 @@ The `revenuecat_product` resource SHALL manage a product within a project. It SH
 - **THEN** the plan replaces the product
 
 #### Scenario: Invalid product type rejected at plan time
-- **WHEN** `type` is set to a value other than `subscription` or `one_time`
+- **WHEN** `type` is set to a value outside the accepted set
 - **THEN** validation fails during planning without any API call
+
+#### Scenario: Test Store subscription created
+- **WHEN** a product is created with `title` and `duration`
+- **THEN** the create call carries `title` and `subscription: {duration}`
+- **AND** neither is sent when unset
+
+#### Scenario: Title kept across refresh
+- **WHEN** a product is refreshed
+- **THEN** `title` keeps its value from state, because the API never returns it, and an imported
+  product's `title` is null
+
+#### Scenario: Duration read from the store
+- **WHEN** a product is refreshed or imported
+- **THEN** `duration` is set from the response's `subscription.duration`, or null when the product
+  has no subscription
 
 ### Requirement: Entitlement resource manages an entitlement
 The `revenuecat_entitlement` resource SHALL manage an entitlement within a project. It SHALL
