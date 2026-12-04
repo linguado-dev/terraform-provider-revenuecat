@@ -1,0 +1,45 @@
+name: Release (linguado fork)
+
+# Fork-only. Upstream's release.yml tags and releases on every push to main; this fork never
+# pushes main, and releases only from a pushed `v*-linguado.*` tag on the `linguado` branch.
+on:
+  push:
+    tags: ["v*-linguado.*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: github.repository == 'linguado-dev/terraform-provider-revenuecat'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Tag must be on the linguado branch
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin linguado
+          git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Import GPG key
+        id: import_gpg
+        uses: crazy-max/ghaction-import-gpg@e89d40939c28e39f97cf32126055eeae86ba74ec # v6
+        with:
+          gpg_private_key: ${{ secrets.GPG_PRIVATE_KEY }}
+          passphrase: ${{ secrets.PASSPHRASE }}
+
+      - uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a # v6
+        with:
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GPG_FINGERPRINT: ${{ steps.import_gpg.outputs.fingerprint }}
