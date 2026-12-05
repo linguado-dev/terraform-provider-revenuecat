@@ -113,6 +113,7 @@ marked sensitive, so it is redacted from plan output and logs.
 | --- | --- |
 | `revenuecat_app` | A store app within a project |
 | `revenuecat_product` | A store product |
+| `revenuecat_test_store_prices` | The prices of a Test Store product |
 | `revenuecat_entitlement` | An entitlement |
 | `revenuecat_offering` | An offering |
 | `revenuecat_package` | A package within an offering |
