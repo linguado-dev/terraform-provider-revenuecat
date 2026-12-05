@@ -48,6 +48,7 @@ type Server struct {
 	mu             sync.Mutex
 	rateLimitsLeft int
 	requestCount   int
+	prices         map[string][]price
 }
 
 // New returns a Server configured by opts.
@@ -62,6 +63,7 @@ func New(opts Options) *Server {
 		options:        opts,
 		pageSize:       pageSize,
 		rateLimitsLeft: opts.RateLimitRequests,
+		prices:         map[string][]price{},
 	}
 
 	if opts.SeedProjectID != "" {

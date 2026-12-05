@@ -192,6 +192,7 @@ func (p *revenueCatProvider) Resources(_ context.Context) []func() resource.Reso
 	return []func() resource.Resource{
 		NewAppResource,
 		NewProductResource,
+		NewTestStorePricesResource,
 		NewEntitlementResource,
 		NewOfferingResource,
 		NewPackageResource,

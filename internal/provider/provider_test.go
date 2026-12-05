@@ -69,6 +69,7 @@ func TestProviderRegistersEveryType(t *testing.T) {
 	wantResources := []string{
 		"revenuecat_app",
 		"revenuecat_product",
+		"revenuecat_test_store_prices",
 		"revenuecat_entitlement",
 		"revenuecat_offering",
 		"revenuecat_package",
