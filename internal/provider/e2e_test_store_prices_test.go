@@ -75,6 +75,21 @@ resource "revenuecat_test_store_prices" "monthly" {
 			ImportStateVerify: true,
 			ImportStateIdFunc: importIDFunc("revenuecat_test_store_prices.monthly", "project_id", "product_id"),
 		},
+		// A price set outside Terraform is left alone, not planned for removal.
+		resource.TestStep{
+			PreConfig: func() {
+				products, err := client.ListProducts(context.Background(), env.projectID)
+				if err != nil || len(products) != 1 {
+					t.Fatalf("listing products: %v (%d found)", err, len(products))
+				}
+				if err := client.CreateTestStorePrices(context.Background(), env.projectID, products[0].ID,
+					[]revenuecat.ProductPrice{{Currency: "JPY", AmountMicros: 1500000000}}); err != nil {
+					t.Fatalf("adding a price outside Terraform: %v", err)
+				}
+			},
+			Config:   config(`USD = 4990000, EUR = 8990000, GBP = 7990000`),
+			PlanOnly: true,
+		},
 		resource.TestStep{
 			Config:      config(`USD = 4990000`),
 			ExpectError: regexp.MustCompile(`Cannot remove a Test Store price`),

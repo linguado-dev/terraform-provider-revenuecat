@@ -24,6 +24,7 @@ var (
 	_ resource.Resource                = (*testStorePricesResource)(nil)
 	_ resource.ResourceWithConfigure   = (*testStorePricesResource)(nil)
 	_ resource.ResourceWithImportState = (*testStorePricesResource)(nil)
+	_ resource.ResourceWithModifyPlan  = (*testStorePricesResource)(nil)
 )
 
 // NewTestStorePricesResource returns the revenuecat_test_store_prices resource.
@@ -129,9 +130,19 @@ func (r *testStorePricesResource) Read(ctx context.Context, req resource.ReadReq
 		return
 	}
 
+	// Only the currencies this resource manages: a price added elsewhere can't be
+	// removed, so tracking it would leave a diff no apply could clear. An import
+	// has no prior prices and takes them all.
+	managed := pricesFromFramework(ctx, state.Prices, &resp.Diagnostics)
 	byCurrency := make(map[string]int64, len(prices))
 	for _, p := range prices {
-		byCurrency[p.Currency] = p.AmountMicros
+		if _, ok := managed[p.Currency]; ok || len(managed) == 0 {
+			byCurrency[p.Currency] = p.AmountMicros
+		}
+	}
+	if len(byCurrency) == 0 {
+		resp.State.RemoveResource(ctx)
+		return
 	}
 	value, diags := types.MapValueFrom(ctx, types.Int64Type, byCurrency)
 	resp.Diagnostics.Append(diags...)
@@ -142,6 +153,21 @@ func (r *testStorePricesResource) Read(ctx context.Context, req resource.ReadReq
 	state.ID = types.StringValue(attachmentID(state.ProjectID.ValueString(), state.ProductID.ValueString()))
 	state.Prices = value
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
+}
+
+// ModifyPlan fails the plan, not the apply, when a currency is dropped.
+func (r *testStorePricesResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
+		return
+	}
+	var plan, state testStorePricesModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() || plan.Prices.IsUnknown() {
+		return
+	}
+	removedCurrencyErrors(pricesFromFramework(ctx, state.Prices, &resp.Diagnostics),
+		pricesFromFramework(ctx, plan.Prices, &resp.Diagnostics), &resp.Diagnostics)
 }
 
 func (r *testStorePricesResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -157,12 +183,7 @@ func (r *testStorePricesResource) Update(ctx context.Context, req resource.Updat
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	for currency := range current {
-		if _, ok := desired[currency]; !ok {
-			resp.Diagnostics.AddAttributeError(path.Root("prices"), "Cannot remove a Test Store price",
-				"RevenueCat has no API to remove the "+currency+" price. Keep it in prices, or replace the product.")
-		}
-	}
+	removedCurrencyErrors(current, desired, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -249,4 +270,13 @@ func pricesFromFramework(ctx context.Context, value types.Map, diags *diag.Diagn
 	}
 	diags.Append(value.ElementsAs(ctx, &out, false)...)
 	return out
+}
+
+func removedCurrencyErrors(current, desired map[string]int64, diags *diag.Diagnostics) {
+	for currency := range current {
+		if _, ok := desired[currency]; !ok {
+			diags.AddAttributeError(path.Root("prices"), "Cannot remove a Test Store price",
+				"RevenueCat has no API to remove the "+currency+" price. Keep it in prices, or replace the product.")
+		}
+	}
 }

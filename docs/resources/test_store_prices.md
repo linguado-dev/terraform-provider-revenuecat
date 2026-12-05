@@ -22,6 +22,10 @@ the product to drop them.
 On create and update the provider reads the product's current prices, creates the currencies that
 have none and updates those whose amount differs.
 
+The resource tracks only the currencies in `prices`; a price set elsewhere is left alone. Removing
+a currency fails at plan time. Import takes every price the product has, so a product with no
+prices cannot be imported.
+
 ## Example Usage
 
 ```terraform
