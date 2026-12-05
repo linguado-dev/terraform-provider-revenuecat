@@ -572,3 +572,28 @@ func TestProductSubscriptionRequiresADuration(t *testing.T) {
 		t.Errorf("create without a duration returned %d, want 400", status)
 	}
 }
+
+func TestTestStorePricesRejectDuplicateCurrencies(t *testing.T) {
+	h := newHarness(t, Options{})
+	base := "/v2/projects/" + h.seedProject()
+
+	_, app := h.do(http.MethodPost, base+"/apps", map[string]any{"name": "Test Store", "type": "test_store"})
+	_, product := h.do(http.MethodPost, base+"/products", map[string]any{
+		"store_identifier": "m", "app_id": app["id"], "type": "subscription", "title": "M",
+		"subscription": map[string]any{"duration": "P1M"},
+	})
+	prices := base + "/products/" + fmt.Sprint(product["id"]) + "/test_store_prices"
+
+	status, _ := h.do(http.MethodPost, prices, map[string]any{"prices": []any{
+		map[string]any{"currency": "USD", "amount_micros": 1},
+		map[string]any{"currency": "USD", "amount_micros": 2},
+	}})
+	if status != http.StatusConflict {
+		t.Fatalf("duplicate currency in one request: status %d, want 409", status)
+	}
+	if status, _ := h.do(http.MethodPost, prices, map[string]any{"prices": []any{
+		map[string]any{"currency": "USD", "amount_micros": 1},
+	}}); status != http.StatusCreated {
+		t.Fatalf("first USD price: status %d, want 201", status)
+	}
+}

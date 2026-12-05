@@ -293,6 +293,38 @@ func TestCatalogOperationWireContract(t *testing.T) {
 			wantMethod: "GET",
 			wantPath:   "/v2/projects/proj1",
 		},
+		{
+			name:     "list product prices",
+			response: []ProductPrice{},
+			call: func(ctx context.Context, c *Client) error {
+				_, err := c.ListProductPrices(ctx, "proj1", "prod1")
+				return err
+			},
+			wantMethod: "GET",
+			wantPath:   "/v2/projects/proj1/products/prod1/prices",
+		},
+		{
+			name:     "create test store prices",
+			response: []ProductPrice{},
+			call: func(ctx context.Context, c *Client) error {
+				return c.CreateTestStorePrices(ctx, "proj1", "prod1", []ProductPrice{{Currency: "USD", AmountMicros: 9990000}})
+			},
+			wantMethod: "POST",
+			wantPath:   "/v2/projects/proj1/products/prod1/test_store_prices",
+			wantBody: map[string]any{
+				"prices": []any{map[string]any{"currency": "USD", "amount_micros": float64(9990000)}},
+			},
+		},
+		{
+			name:     "update product price",
+			response: ProductPrice{Currency: "USD", AmountMicros: 4990000},
+			call: func(ctx context.Context, c *Client) error {
+				return c.UpdateProductPrice(ctx, "proj1", "prod1", "USD", 4990000)
+			},
+			wantMethod: "PATCH",
+			wantPath:   "/v2/projects/proj1/products/prod1/prices/USD",
+			wantBody:   map[string]any{"amount_micros": float64(4990000)},
+		},
 	}
 
 	for _, tc := range tests {

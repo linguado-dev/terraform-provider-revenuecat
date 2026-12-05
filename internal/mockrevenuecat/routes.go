@@ -77,6 +77,10 @@ func (s *Server) routeProjects(w http.ResponseWriter, r *http.Request, segments 
 		}, rest)
 
 	case "products":
+		if len(rest) >= 2 && (rest[1] == "prices" || rest[1] == "test_store_prices") {
+			s.routeProductPrices(w, r, projectID, rest)
+			return
+		}
 		s.routeCollection(w, r, collectionSpec{
 			kind:           "product",
 			projectID:      projectID,
