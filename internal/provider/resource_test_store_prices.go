@@ -166,8 +166,16 @@ func (r *testStorePricesResource) ModifyPlan(ctx context.Context, req resource.M
 	if resp.Diagnostics.HasError() || plan.Prices.IsUnknown() {
 		return
 	}
-	removedCurrencyErrors(pricesFromFramework(ctx, state.Prices, &resp.Diagnostics),
-		pricesFromFramework(ctx, plan.Prices, &resp.Diagnostics), &resp.Diagnostics)
+	// A new project or product replaces the resource; the old prices stay on the old one.
+	if !plan.ProjectID.Equal(state.ProjectID) || !plan.ProductID.Equal(state.ProductID) {
+		return
+	}
+	// Keys only: an amount may still be unknown here.
+	desired := map[string]int64{}
+	for currency := range plan.Prices.Elements() {
+		desired[currency] = 0
+	}
+	removedCurrencyErrors(pricesFromFramework(ctx, state.Prices, &resp.Diagnostics), desired, &resp.Diagnostics)
 }
 
 func (r *testStorePricesResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {

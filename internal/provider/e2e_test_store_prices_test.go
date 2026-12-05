@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -93,6 +94,12 @@ resource "revenuecat_test_store_prices" "monthly" {
 		resource.TestStep{
 			Config:      config(`USD = 4990000`),
 			ExpectError: regexp.MustCompile(`Cannot remove a Test Store price`),
+		},
+		// Replacing the product may drop currencies: the old prices go with the old product.
+		resource.TestStep{
+			Config:           strings.Replace(config(`USD = 4990000`), `"premium_monthly"`, `"premium_monthly_v2"`, 1),
+			ConfigPlanChecks: expectEmptyPlan(),
+			Check:            resource.TestCheckResourceAttr("revenuecat_test_store_prices.monthly", "prices.%", "1"),
 		},
 	)
 
